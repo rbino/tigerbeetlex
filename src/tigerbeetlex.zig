@@ -253,8 +253,9 @@ fn client_resource_deinit_fn(env: ?*beam.Env, resource_pointer: ?*anyopaque) cal
     _ = env;
     const client_resource = ClientResource.from_resource_pointer(resource_pointer.?);
     const client = client_resource.value();
+    defer beam.allocator.destroy(client);
     // If deinit fails, the client was already closed, so we just ignore it
-    defer client.deinit() catch {};
+    client.deinit() catch {};
 }
 
 // NIF initialization code below

@@ -4,9 +4,9 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
-const e = @import("beam/erl_nif.zig");
+const e = @import("erl_nif");
 
-pub const allocator = @import("beam/allocator.zig");
+pub const allocator_ = @import("beam/allocator.zig");
 
 pub const Env = e.ErlNifEnv;
 pub const Pid = e.ErlNifPid;
@@ -15,14 +15,20 @@ pub const ResourceType = e.ErlNifResourceType;
 pub const Term = e.ERL_NIF_TERM;
 
 /// The raw BEAM allocator with the standard Zig Allocator interface.
-pub const raw_allocator = allocator.raw_allocator;
+pub const raw_allocator = allocator_.raw_beam_allocator;
 
 /// An allocator backed by the BEAM allocator that is able to perform allocations with a
 /// greater alignment than the machine word. Doesn't release memory when resizing.
-pub const large_allocator = allocator.large_allocator;
+pub const allocator = allocator_.beam_allocator;
 
-/// A General Purpose Allocator backed by beam.large_allocator.
-pub const general_purpose_allocator = allocator.general_purpose_allocator;
+/// The debug allocator type backed by `beam.allocator`.
+pub const DebugAllocator = allocator_.BeamDebugAllocator;
+
+/// Returns a new debug allocator instance backed by `beam.allocator`.
+pub const make_debug_allocator_instance = allocator_.make_debug_allocator_instance;
+
+/// A DebugAllocator backed by `beam.allocator`.
+pub const debug_allocator = allocator_.debug_allocator;
 
 /// Raises a `:badarg` exception
 pub fn raise_badarg(env: *Env) Term {

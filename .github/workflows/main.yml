@@ -13,9 +13,9 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        otp: ["29.0.4"]
-        elixir: ["1.20.2-otp-29"]
-        zig: ["0.14.1"]
+        otp: ["29.2"]
+        elixir: ["1.20.5-otp-29"]
+        zig: ["0.16.0"]
     steps:
       - name: Clone the repository
         uses: actions/checkout@v6
@@ -57,7 +57,7 @@ jobs:
       # Don't cache PLTs based on mix.lock hash, as Dialyzer can incrementally update even old ones
       # Cache key based on Elixir & Erlang version (also useful when running in matrix)
       - name: Cache Dialyzer's PLT
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         id: cache-plt
         with:
           path: _build
@@ -85,37 +85,34 @@ jobs:
             otp: "26.2.5.9"
             elixir: "1.18.4-otp-26"
           - os: ubuntu-24.04
-            otp: "27.3.4.5"
+            otp: "27.3.4.21"
             elixir: "1.18.4-otp-27"
           - os: ubuntu-24.04
-            otp: "28.1.1"
+            otp: "28.5.0.9"
             elixir: "1.18.4-otp-28"
           - os: ubuntu-24.04
-            otp: "27.3.4.5"
-            elixir: "1.19.2-otp-27"
+            otp: "27.3.4.21"
+            elixir: "1.19.7-otp-27"
           - os: ubuntu-24.04
-            otp: "28.5.0.4"
-            elixir: "1.19.4-otp-28"
+            otp: "28.5.0.9"
+            elixir: "1.19.7-otp-28"
           - os: ubuntu-24.04
-            otp: "28.5.0.4"
-            elixir: "1.20.2-otp-28"
+            otp: "28.5.0.9"
+            elixir: "1.20.5-otp-28"
           - os: ubuntu-24.04
-            otp: "29.0.4"
-            elixir: "1.20.2-otp-29"
-          - os: macos-14
+            otp: "29.2"
+            elixir: "1.20.5-otp-29"
+          - os: macos-15
             # These actually are not relevant since brew just pulls the latest version
             otp: "latest"
             elixir: "latest"
-          - os: macos-15-intel
-            otp: "latest"
-            elixir: "latest"
-          - os: macos-15
+          - os: macos-26
             otp: "latest"
             elixir: "latest"
 
     steps:
       - name: Clone the repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Fetch TigerBeetle for Linux
         if: runner.os == 'Linux'
@@ -147,7 +144,7 @@ jobs:
 
       - name: Cache dependencies
         id: cache-deps
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             deps
@@ -162,3 +159,13 @@ jobs:
 
       - name: Run tests
         run: mix test
+
+  ci:
+    name: CI
+    runs-on: ubuntu-24.04
+    needs: [lint, test]
+    if: always()
+    steps:
+      - name: Check required jobs succeeded
+        if: needs.lint.result != 'success' || needs.test.result != 'success'
+        run: exit 1

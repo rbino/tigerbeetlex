@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.18.0] - 2026-12-12
+
+### Changed
+
+- Update Zig version to `0.16.0`
+- Update `build_dot_zig` to `0.9.1`
+- Update TigerBeetle client to 0.18.0
+
+### Breaking Changes
+
+- `TigerBeetlex.Response.decode/1` now returns `{:error, :client_closed}` instead of
+  `{:error, :client_shutdown}` when a batch is cancelled due to client closure.
+
+### Fixed
+
+- Free the native `ClientInterface` allocation when a `TigerBeetlex.Client` NIF resource is
+  garbage-collected, fixing a small native memory leak per client instance.
+
 ## [0.17.9] - 2026-08-01
 
 ### Changed

@@ -1,7 +1,7 @@
 defmodule TigerBeetlex.MixProject do
   use Mix.Project
 
-  @version "0.17.9"
+  @version "0.18.0"
 
   @repo_url "https://github.com/rbino/tigerbeetlex"
 
@@ -10,7 +10,7 @@ defmodule TigerBeetlex.MixProject do
       app: :tigerbeetlex,
       version: @version,
       elixir: "~> 1.14",
-      install_zig: "0.14.1",
+      install_zig: "0.16.0",
       zig_build_mode: zig_build_mode(Mix.env()),
       compilers: [:build_dot_zig] ++ Mix.compilers(),
       start_permanent: Mix.env() == :prod,
@@ -74,7 +74,7 @@ defmodule TigerBeetlex.MixProject do
     [
       {:typed_struct, "~> 0.3.0"},
       {:nimble_options, "~> 1.0"},
-      {:build_dot_zig, "~> 0.6.1", runtime: false},
+      {:build_dot_zig, "~> 0.9.1", runtime: false},
       {:styler, "~> 1.4", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.32", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.3", only: [:dev, :test], runtime: false},

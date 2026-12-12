@@ -125,13 +125,13 @@ const type_mappings = .{
 };
 
 fn emit_flags(
-    buffer: *std.ArrayList(u8),
+    buffer: *std.Io.Writer,
     comptime type_info: anytype,
     comptime mapping: TypeMapping,
 ) !void {
     assert(type_info.layout == .@"packed");
 
-    try buffer.writer().print(
+    try buffer.print(
         \\{[notice]s}
         \\defmodule TigerBeetlex.{[module_name]s} do
         \\
@@ -142,7 +142,7 @@ fn emit_flags(
 
     try emit_docs(buffer, mapping, null);
 
-    try buffer.writer().print(
+    try buffer.print(
         \\
         \\
         \\  use TypedStruct
@@ -151,7 +151,7 @@ fn emit_flags(
 
     try emit_typed_struct(buffer, type_info, mapping);
 
-    try buffer.writer().print(
+    try buffer.print(
         \\
         \\  @doc """
         \\  Creates a `TigerBeetlex.{[module_name]s}` struct from its binary representation.
@@ -174,7 +174,7 @@ fn emit_flags(
             // Hidden == unused
             const prefix = if (comptime mapping.hidden(field.name)) "_" else "";
 
-            try buffer.writer().print(
+            try buffer.print(
                 \\      {[prefix]s}{[field_name]s}::{[bit_size]},
                 \\
             , .{
@@ -185,7 +185,7 @@ fn emit_flags(
         }
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\    >> = <<n::unsigned-big-{[bit_size]}>>
         \\
         \\    %__MODULE__{{
@@ -198,7 +198,7 @@ fn emit_flags(
         // Hidden == unused
         if (comptime mapping.hidden(field.name)) continue;
 
-        try buffer.writer().print(
+        try buffer.print(
             \\      {[field_name]s}: {[field_name]s} == 1,
             \\
         , .{
@@ -206,7 +206,7 @@ fn emit_flags(
         });
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\    }}
         \\  end
         \\
@@ -226,7 +226,7 @@ fn emit_flags(
         // Hidden == unused
         if (comptime mapping.hidden(field.name)) continue;
 
-        try buffer.writer().print(
+        try buffer.print(
             \\      {[field_name]s}: {[field_name]s},
             \\
         , .{
@@ -234,7 +234,7 @@ fn emit_flags(
         });
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\    }} = flags
         \\
         \\    <<n::unsigned-big-{[bit_size]}>> =
@@ -252,7 +252,7 @@ fn emit_flags(
         inline while (reversed_fields.next()) |field| {
             // We assume hidden == padded with zeroes
             if (comptime mapping.hidden(field.name)) {
-                try buffer.writer().print(
+                try buffer.print(
                     \\        # {[field_name]s}
                     \\        0::{[bit_size]},
                     \\
@@ -261,7 +261,7 @@ fn emit_flags(
                     .bit_size = @bitSizeOf(field.type),
                 });
             } else {
-                try buffer.writer().print(
+                try buffer.print(
                     \\        bool_to_u1({[field_name]s})::1,
                     \\
                 , .{
@@ -271,7 +271,7 @@ fn emit_flags(
         }
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\    >>
         \\
         \\    <<n::unsigned-little-{[bit_size]}>>
@@ -288,14 +288,14 @@ fn emit_flags(
 }
 
 fn emit_struct(
-    buffer: *std.ArrayList(u8),
+    buffer: *std.Io.Writer,
     comptime type_info: anytype,
     comptime mapping: TypeMapping,
     comptime struct_size: comptime_int,
 ) !void {
     assert(type_info.layout == .@"extern");
 
-    try buffer.writer().print(
+    try buffer.print(
         \\{[notice]s}
         \\defmodule TigerBeetlex.{[module_name]s} do
         \\
@@ -306,7 +306,7 @@ fn emit_struct(
 
     try emit_docs(buffer, mapping, null);
 
-    try buffer.writer().print(
+    try buffer.print(
         \\
         \\
         \\ use TypedStruct
@@ -318,7 +318,7 @@ fn emit_struct(
 
         switch (@typeInfo(field.type)) {
             .@"struct", .@"enum" => {
-                try buffer.writer().print(
+                try buffer.print(
                     \\
                     \\  alias TigerBeetlex.{[module_name]s}
                 , .{
@@ -333,7 +333,7 @@ fn emit_struct(
 
     try emit_constants(buffer, mapping.constants);
 
-    try buffer.writer().print(
+    try buffer.print(
         \\
         \\  @doc """
         \\  Creates a `TigerBeetlex.{[module_name]s}` struct from its binary representation.
@@ -351,7 +351,7 @@ fn emit_struct(
     inline for (type_info.fields) |field| {
         const prefix = if (comptime mapping.hidden(field.name)) "_" else "";
 
-        try buffer.writer().print(
+        try buffer.print(
             \\      {[prefix]s}{[field_name]s}::{[bitstring_options]s},
             \\
         , .{
@@ -361,7 +361,7 @@ fn emit_struct(
         });
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\    >> = bin
         \\
         \\    %__MODULE__{{
@@ -371,7 +371,7 @@ fn emit_struct(
     inline for (type_info.fields) |field| {
         if (comptime mapping.hidden(field.name)) continue;
 
-        try buffer.writer().print(
+        try buffer.print(
             \\      {[field_name]s}: {[nested_deserialization]s},
             \\
         , .{
@@ -380,7 +380,7 @@ fn emit_struct(
         });
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\    }}
         \\  end
         \\
@@ -399,7 +399,7 @@ fn emit_struct(
     inline for (type_info.fields) |field| {
         if (comptime mapping.hidden(field.name)) continue;
 
-        try buffer.writer().print(
+        try buffer.print(
             \\      {[field_name]s}: {[field_name]s},
             \\
         , .{
@@ -407,7 +407,7 @@ fn emit_struct(
         });
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\    }} = struct
         \\
         \\    <<
@@ -417,7 +417,7 @@ fn emit_struct(
     inline for (type_info.fields) |field| {
         // We assume hidden == padded with zeroes
         if (comptime mapping.hidden(field.name)) {
-            try buffer.writer().print(
+            try buffer.print(
                 \\      # {[field_name]s}
                 \\      0::unit(8)-size({[byte_size]}),
                 \\
@@ -428,7 +428,7 @@ fn emit_struct(
             continue;
         }
 
-        try buffer.writer().print(
+        try buffer.print(
             \\      {[serialized_value]s}::{[bitstring_options]s},
             \\
         , .{
@@ -437,7 +437,7 @@ fn emit_struct(
         });
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\    >>
         \\  end
         \\end
@@ -446,11 +446,11 @@ fn emit_struct(
 }
 
 fn emit_typed_struct(
-    buffer: *std.ArrayList(u8),
+    buffer: *std.Io.Writer,
     comptime type_info: anytype,
     comptime mapping: TypeMapping,
 ) !void {
-    try buffer.writer().print(
+    try buffer.print(
         \\
         \\
         \\  typedstruct do
@@ -465,7 +465,7 @@ fn emit_typed_struct(
         else
             "";
 
-        try buffer.writer().print(
+        try buffer.print(
             \\    field :{[field_name]s}, {[typespec_type]s}{[default_opt]s}
             \\
         , .{
@@ -475,18 +475,18 @@ fn emit_typed_struct(
         });
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\  end
         \\
     , .{});
 }
 
 fn emit_constants(
-    buffer: *std.ArrayList(u8),
+    buffer: *std.Io.Writer,
     comptime consts: []const Constant,
 ) !void {
     for (consts) |constant| {
-        try buffer.writer().print(
+        try buffer.print(
             \\
             \\  @doc "{[docs]s}"
             \\  def {[name]s} do
@@ -657,11 +657,11 @@ const big_integer = struct {
 };
 
 fn emit_enum(
-    buffer: *std.ArrayList(u8),
+    buffer: *std.Io.Writer,
     comptime Type: type,
     comptime mapping: TypeMapping,
 ) !void {
-    try buffer.writer().print(
+    try buffer.print(
         \\{[notice]s}
         \\defmodule TigerBeetlex.{[module_name]s} do
         \\    @moduledoc false
@@ -672,7 +672,7 @@ fn emit_enum(
         .module_name = mapping.module_name,
     });
 
-    try buffer.writer().print(
+    try buffer.print(
         \\
         \\  @doc """
         \\  Obtains the atom representation of a result from its integer value.
@@ -686,7 +686,7 @@ fn emit_enum(
 
         if (comptime mapping.hidden(field.name)) continue;
 
-        try buffer.writer().print(
+        try buffer.print(
             \\  def to_atom({[int_value]d}), do: :{[field]s}
             \\
         , .{
@@ -695,7 +695,7 @@ fn emit_enum(
         });
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\
         \\  @doc """
         \\  Obtains the integer representation of a result reason from its atom value.
@@ -707,7 +707,7 @@ fn emit_enum(
         if (comptime std.mem.startsWith(u8, field.name, "deprecated_")) continue;
         if (comptime mapping.hidden(field.name)) continue;
 
-        try buffer.writer().print(
+        try buffer.print(
             \\
             \\  def from_atom(:{[field]s}), do: {[int_value]}
         , .{
@@ -716,7 +716,7 @@ fn emit_enum(
         });
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\
         \\end
         \\
@@ -724,9 +724,9 @@ fn emit_enum(
 }
 
 fn emit_response_module(
-    buffer: *std.ArrayList(u8),
+    buffer: *std.Io.Writer,
 ) !void {
-    try buffer.writer().print(
+    try buffer.print(
         \\defmodule TigerBeetlex.Response do
         \\  @moduledoc """
         \\  NIF Response parsing.
@@ -754,7 +754,7 @@ fn emit_response_module(
             if (operation == .pulse or operation == .get_change_events) continue;
             const result_type = operation.ResultType();
 
-            try buffer.writer().print(
+            try buffer.print(
                 \\  - `{[operation_name]s}`: a list of `%TigerBeetlex.{[result_module]s}{{}}`
                 \\
             , .{
@@ -764,17 +764,17 @@ fn emit_response_module(
         }
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\  """
         \\
     , .{});
 
     {
-        const packet_status_info = @typeInfo(tb_client.PacketStatus).@"enum";
-        inline for (packet_status_info.fields) |field| {
-            const status: tb_client.PacketStatus = @enumFromInt(field.value);
+        const batch_status_info = @typeInfo(tb_client.BatchStatus).@"enum";
+        inline for (batch_status_info.fields) |field| {
+            const status: tb_client.BatchStatus = @enumFromInt(field.value);
             if (status == .ok) {
-                try buffer.writer().print(
+                try buffer.print(
                     \\  def decode({{{[ok_value]}, operation, batch}} = _response) do
                     \\    {{:ok, build_result_list(operation, batch)}}
                     \\  end
@@ -784,7 +784,7 @@ fn emit_response_module(
                     .ok_value = field.value,
                 });
             } else {
-                try buffer.writer().print(
+                try buffer.print(
                     \\  def decode({{{[error_value]}, _operation, _batch}}) do
                     \\    {{:error, :{[error_name]s}}}
                     \\  end
@@ -807,7 +807,7 @@ fn emit_response_module(
             if (operation == .pulse or operation == .get_change_events) continue;
             const result_type = operation.ResultType();
 
-            try buffer.writer().print(
+            try buffer.print(
                 \\  defp build_result_list({[operation_value]}, batch) when rem(bit_size(batch), {[result_bit_size]}) == 0 do
                 \\    for <<item::binary-size({[result_byte_size]}) <- batch>> do
                 \\      TigerBeetlex.{[result_module]s}.from_binary(item)
@@ -825,17 +825,17 @@ fn emit_response_module(
     }
 
     {
-        const packet_status_info = @typeInfo(tb_client.PacketStatus).@"enum";
+        const batch_status_info = @typeInfo(tb_client.BatchStatus).@"enum";
 
-        try buffer.writer().print(
+        try buffer.print(
             \\  @doc false
             \\  def status_map do
             \\    %{{
             \\
         , .{});
 
-        inline for (packet_status_info.fields) |field| {
-            try buffer.writer().print(
+        inline for (batch_status_info.fields) |field| {
+            try buffer.print(
                 \\      {[error_name]s}: {[error_value]},
                 \\
             , .{
@@ -844,23 +844,23 @@ fn emit_response_module(
             });
         }
 
-        try buffer.writer().print(
+        try buffer.print(
             \\    }}
             \\  end
             \\
         , .{});
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\end
         \\
     , .{});
 }
 
 fn emit_operation_module(
-    buffer: *std.ArrayList(u8),
+    buffer: *std.Io.Writer,
 ) !void {
-    try buffer.writer().print(
+    try buffer.print(
         \\defmodule TigerBeetlex.Operation do
         \\  @moduledoc false
         \\
@@ -870,7 +870,7 @@ fn emit_operation_module(
     {
         const operation_info = @typeInfo(tb_client.Operation).@"enum";
 
-        try buffer.writer().print(
+        try buffer.print(
             \\  def available_operations do
             \\    [
             \\
@@ -882,13 +882,13 @@ fn emit_operation_module(
             const operation: tb_client.Operation = @enumFromInt(field.value);
             if (operation == .pulse or operation == .get_change_events) continue;
 
-            try buffer.writer().print(
+            try buffer.print(
                 \\      :{[operation_name]s},
                 \\
             , .{ .operation_name = field.name });
         }
 
-        try buffer.writer().print(
+        try buffer.print(
             \\    ]
             \\  end
             \\
@@ -904,7 +904,7 @@ fn emit_operation_module(
             const operation: tb_client.Operation = @enumFromInt(field.value);
             if (operation == .pulse or operation == .get_change_events) continue;
 
-            try buffer.writer().print(
+            try buffer.print(
                 \\  def from_atom(:{[operation_name]s}), do: {[operation_value]}
                 \\
             , .{
@@ -914,7 +914,7 @@ fn emit_operation_module(
         }
     }
 
-    try buffer.writer().print(
+    try buffer.print(
         \\end
         \\
     , .{});
@@ -926,7 +926,7 @@ fn emit_docs(
     comptime field: ?[]const u8,
 ) !void {
     if (mapping.docs_link) |docs_link| {
-        try buffer.writer().print(
+        try buffer.print(
             \\  @{[doc_type]s} """
             \\  See [{[name]s}](https://docs.tigerbeetle.com/{[docs_link]s}{[field]s}).
             \\  """
@@ -942,7 +942,7 @@ fn emit_docs(
 pub fn generate_bindings(
     comptime ZigType: type,
     comptime mapping: TypeMapping,
-    buffer: *std.ArrayList(u8),
+    buffer: *std.Io.Writer,
 ) !void {
     @setEvalBranchQuota(100_000);
 
@@ -962,46 +962,46 @@ pub fn generate_bindings(
 // TODO: accept this from the build system
 const target_dir_path = "lib/tigerbeetlex/bindings";
 
-pub fn main() !void {
+pub fn main(init: std.process.Init) !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
 
     const allocator = arena.allocator();
 
-    var target_dir = try std.fs.cwd().openDir(target_dir_path, .{});
-    defer target_dir.close();
+    var target_dir = try std.Io.Dir.cwd().openDir(init.io, target_dir_path, .{});
+    defer target_dir.close(init.io);
 
     // Emit Elixir declarations.
     inline for (type_mappings) |type_mapping| {
         const ZigType = type_mapping[0];
         const mapping = type_mapping[1];
 
-        var buffer = std.ArrayList(u8).init(allocator);
-        try generate_bindings(ZigType, mapping, &buffer);
+        var buffer: std.Io.Writer.Allocating = .init(allocator);
+        try generate_bindings(ZigType, mapping, &buffer.writer);
 
-        try target_dir.writeFile(.{
+        try target_dir.writeFile(init.io, .{
             .sub_path = mapping.file_name ++ ".ex",
-            .data = buffer.items,
+            .data = buffer.written(),
         });
     }
 
     {
-        var buffer = std.ArrayList(u8).init(allocator);
-        try emit_response_module(&buffer);
+        var buffer: std.Io.Writer.Allocating = .init(allocator);
+        try emit_response_module(&buffer.writer);
 
-        try target_dir.writeFile(.{
+        try target_dir.writeFile(init.io, .{
             .sub_path = "response.ex",
-            .data = buffer.items,
+            .data = buffer.written(),
         });
     }
 
     {
-        var buffer = std.ArrayList(u8).init(allocator);
-        try emit_operation_module(&buffer);
+        var buffer: std.Io.Writer.Allocating = .init(allocator);
+        try emit_operation_module(&buffer.writer);
 
-        try target_dir.writeFile(.{
+        try target_dir.writeFile(init.io, .{
             .sub_path = "operation.ex",
-            .data = buffer.items,
+            .data = buffer.written(),
         });
     }
 }

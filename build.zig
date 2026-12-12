@@ -64,7 +64,7 @@ pub fn build(b: *std.Build) !void {
     const optimize = b.standardOptimizeOption(.{});
 
     // Get ERTS_INCLUDE_DIR from env, which should be passed by :build_dot_zig
-    const erts_include_dir = b.graph.env_map.get("ERTS_INCLUDE_DIR") orelse blk: {
+    const erts_include_dir = b.graph.environ_map.get("ERTS_INCLUDE_DIR") orelse blk: {
         // Fallback to extracting it from the erlang shell so we can also execute zig build manually
         const argv = [_][]const u8{
             "erl",
@@ -83,11 +83,17 @@ pub fn build(b: *std.Build) !void {
     // configuring unrelated release/test steps, which fails when TigerBeetlex is built from a
     // non-git directory such as a Hex dependency checkout.
     const tigerbeetle_root = dependency_root_path(b, "tigerbeetle");
-    const stdx_mod = b.createModule(.{ .root_source_file = tigerbeetle_root.path(b, "src/stdx/stdx.zig") });
+    const stdx_mod = b.createModule(.{
+        .root_source_file = tigerbeetle_root.path(b, "src/stdx/stdx.zig"),
+    });
+    const abi_mod = b.createModule(.{
+        .root_source_file = tigerbeetle_root.path(b, "src/abi.zig"),
+    });
     const vsr_mod = b.createModule(.{
         .root_source_file = tigerbeetle_root.path(b, "src/vsr.zig"),
     });
     vsr_mod.addImport("stdx", stdx_mod);
+    vsr_mod.addImport("abi", abi_mod);
 
     const config_mod = b.createModule(.{
         .root_source_file = b.path("src/config.zig"),
@@ -95,11 +101,15 @@ pub fn build(b: *std.Build) !void {
 
     const elixir_bindings_generator = b.addExecutable(.{
         .name = "elixir_bindings",
-        .root_source_file = b.path("tools/elixir_bindings.zig"),
-        .target = b.graph.host,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/elixir_bindings.zig"),
+            .target = b.graph.host,
+        }),
     });
     elixir_bindings_generator.root_module.addImport("config", config_mod);
     elixir_bindings_generator.root_module.addImport("vsr", vsr_mod);
+    // TODO(Zig): As of 0.16.0 the x86_64 backend has known miscompilations, so force LLVM.
+    elixir_bindings_generator.use_llvm = true;
 
     const elixir_bindings_generator_step = b.addRunArtifact(elixir_bindings_generator);
 
@@ -109,27 +119,44 @@ pub fn build(b: *std.Build) !void {
     const generate = b.step("bindings", "Generates the Elixir bindings from TigerBeetle source");
     generate.dependOn(&elixir_bindings_formatting_step.step);
 
-    const lib = b.addSharedLibrary(.{
-        .name = "tigerbeetlex",
-        // In this case the main source file is merely a path, however, in more
-        // complicated build scripts, this could be a generated file.
-        .root_source_file = .{ .src_path = .{ .owner = b, .sub_path = "src/tigerbeetlex.zig" } },
-        .target = resolve_target(b, target) catch @panic("unsupported host"),
+    const resolved_target = resolve_target(b, target) catch @panic("unsupported host");
+
+    const erl_nif_translate = b.addTranslateC(.{
+        .root_source_file = .{ .cwd_relative = b.pathJoin(&.{ erts_include_dir, "erl_nif.h" }) },
+        .target = resolved_target,
+        .optimize = optimize,
+    });
+    erl_nif_translate.addSystemIncludePath(.{ .cwd_relative = erts_include_dir });
+    const erl_nif_mod = erl_nif_translate.createModule();
+
+    const lib_mod = b.createModule(.{
+        .root_source_file = b.path("src/tigerbeetlex.zig"),
+        .target = resolved_target,
         .optimize = optimize,
         .link_libc = true,
     });
-    lib.addSystemIncludePath(.{ .cwd_relative = erts_include_dir });
+    lib_mod.addSystemIncludePath(.{ .cwd_relative = erts_include_dir });
     // Config (vsr_config) imports
-    lib.root_module.addImport("config", config_mod);
+    lib_mod.addImport("config", config_mod);
     // TigerBeetle imports
-    lib.root_module.addImport("vsr", vsr_mod);
+    lib_mod.addImport("vsr", vsr_mod);
+    // Erlang NIF C header import
+    lib_mod.addImport("erl_nif", erl_nif_mod);
     if (optimize == .ReleaseSafe) {
         // Reduce binary size in release safe mode
-        lib.root_module.strip = true;
+        lib_mod.strip = true;
         // While still supporting stack traces
-        lib.root_module.omit_frame_pointer = false;
-        lib.root_module.unwind_tables = .none;
+        lib_mod.omit_frame_pointer = false;
+        lib_mod.unwind_tables = .none;
     }
+
+    const lib = b.addLibrary(.{
+        .name = "tigerbeetlex",
+        .linkage = .dynamic,
+        .root_module = lib_mod,
+    });
+    // TODO(Zig): As of 0.16.0 the x86_64 backend has known miscompilations, so force LLVM.
+    lib.use_llvm = true;
     // This is needed to avoid errors on MacOS when loading the NIF
     lib.linker_allow_shlib_undefined = true;
 

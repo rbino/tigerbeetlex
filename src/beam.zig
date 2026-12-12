@@ -4,7 +4,7 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
-const e = @import("beam/erl_nif.zig");
+const e = @import("erl_nif");
 
 pub const allocator = @import("beam/allocator.zig");
 

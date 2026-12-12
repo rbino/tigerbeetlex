@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const assert = std.debug.assert;
-const e = @import("erl_nif.zig");
+const e = @import("erl_nif");
 
 const Allocator = std.mem.Allocator;
 
@@ -153,10 +153,10 @@ fn aligned_free(ptr: [*]u8) void {
 }
 
 fn get_header(ptr: [*]u8) *[*]u8 {
-    return @alignCast(@ptrCast(ptr - @sizeOf(usize)));
+    return @ptrCast(@alignCast(ptr - @sizeOf(usize)));
 }
 
-const BeamGpa = std.heap.GeneralPurposeAllocator(.{ .thread_safe = true });
+const BeamGpa = std.heap.DebugAllocator(.{ .thread_safe = true });
 
 pub fn make_general_purpose_allocator_instance() BeamGpa {
     return BeamGpa{ .backing_allocator = large_allocator };

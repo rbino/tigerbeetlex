@@ -43,7 +43,7 @@ defmodule TigerBeetlex.Response do
   end
 
   def decode({5, _operation, _batch}) do
-    {:error, :client_shutdown}
+    {:error, :client_closed}
   end
 
   def decode({6, _operation, _batch}) do
@@ -110,7 +110,7 @@ defmodule TigerBeetlex.Response do
       client_evicted: 2,
       client_release_too_low: 3,
       client_release_too_high: 4,
-      client_shutdown: 5,
+      client_closed: 5,
       invalid_operation: 6,
       invalid_data_size: 7
     }

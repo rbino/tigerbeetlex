@@ -2,7 +2,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 
 const beam = @import("beam.zig");
-const e = @import("beam/erl_nif.zig");
+const e = @import("erl_nif");
 
 const vsr = @import("vsr");
 const tb = vsr.tigerbeetle;
@@ -22,7 +22,7 @@ pub const std_options: std.Options = .{
     .log_level = .err,
 };
 
-pub fn init_client_nif(env_: ?*beam.Env, argc: c_int, argv: [*c]const beam.Term) callconv(.C) beam.Term {
+pub fn init_client_nif(env_: ?*beam.Env, argc: c_int, argv: [*c]const beam.Term) callconv(.c) beam.Term {
     const arity = 2;
     assert(argc == arity);
 
@@ -57,7 +57,7 @@ fn init_client(env: *beam.Env, cluster_id_term: beam.Term, addresses_term: beam.
     const client = try beam.general_purpose_allocator.create(ClientInterface);
     errdefer beam.general_purpose_allocator.destroy(client);
 
-    try tb_client.init(
+    try tb_client.Context.init(
         beam.large_allocator,
         client,
         cluster_id,
@@ -82,7 +82,7 @@ fn init_client(env: *beam.Env, cluster_id_term: beam.Term, addresses_term: beam.
     return beam.make_ok_term(env, term_handle);
 }
 
-pub fn submit_nif(env_: ?*beam.Env, argc: c_int, argv: [*c]const beam.Term) callconv(.C) beam.Term {
+pub fn submit_nif(env_: ?*beam.Env, argc: c_int, argv: [*c]const beam.Term) callconv(.c) beam.Term {
     const arity = 3;
     assert(argc == arity);
 
@@ -95,7 +95,7 @@ pub fn submit_nif(env_: ?*beam.Env, argc: c_int, argv: [*c]const beam.Term) call
         operation_term,
         payload_term,
     ) catch |err| switch (err) {
-        error.ClientInvalid => beam.make_error_atom(env, "client_closed"),
+        error.Closed => beam.make_error_atom(env, "client_closed"),
         error.OutOfMemory => beam.make_error_atom(env, "out_of_memory"),
         error.ArgumentError,
         error.InvalidEnumTag,
@@ -106,7 +106,7 @@ pub fn submit_nif(env_: ?*beam.Env, argc: c_int, argv: [*c]const beam.Term) call
 
 const SubmitError = error{
     ArgumentError,
-    ClientInvalid,
+    Closed,
     InvalidEnumTag,
     InvalidResourceTerm,
     OutOfMemory,
@@ -126,7 +126,7 @@ fn submit(
     payload_term: beam.Term,
 ) SubmitError!beam.Term {
     const operation_int = try beam.get_u8(env, operation_term);
-    const operation = try std.meta.intToEnum(tb_client.Operation, operation_int);
+    const operation = std.enums.fromInt(tb_client.Operation, operation_int) orelse return error.InvalidEnumTag;
 
     assert(operation != .pulse);
     assert(operation != .get_change_events);
@@ -144,8 +144,8 @@ fn submit(
     const ctx = try beam.general_purpose_allocator.create(RequestContext);
     errdefer beam.general_purpose_allocator.destroy(ctx);
 
-    const packet = try beam.general_purpose_allocator.create(tb_client.Packet);
-    errdefer beam.general_purpose_allocator.destroy(packet);
+    const batch = try beam.general_purpose_allocator.create(tb_client.Batch);
+    errdefer beam.general_purpose_allocator.destroy(batch);
 
     // We're calling this from a process bound env so we expect not to fail
     const caller_pid = beam.self(env) catch unreachable;
@@ -176,7 +176,7 @@ fn submit(
         .request_ref = request_owned_ref,
     };
 
-    packet.* = .{
+    batch.* = .{
         .user_data = ctx,
         .operation = @intFromEnum(operation),
         .data = payload.ptr,
@@ -185,7 +185,10 @@ fn submit(
         .status = undefined,
     };
 
-    try client.submit(packet);
+    client.submit(batch) catch |err| switch (err) {
+        error.Closed => return error.Closed,
+        error.NotInitialized => unreachable,
+    };
 
     // Return the ref to the caller
     return beam.make_ok_term(env, ref);
@@ -193,14 +196,14 @@ fn submit(
 
 fn on_completion(
     context: usize,
-    packet: *tb_client.Packet,
+    batch: *tb_client.Batch,
     timestamp: u64,
     result_ptr: ?[*]const u8,
     result_len: u32,
-) callconv(.C) void {
+) callconv(.c) void {
     _ = context;
-    assert(packet.user_data != null);
-    const ctx: *const RequestContext = @ptrCast(@alignCast(packet.user_data));
+    assert(batch.user_data != null);
+    const ctx: *const RequestContext = @ptrCast(@alignCast(batch.user_data));
     defer beam.general_purpose_allocator.destroy(ctx);
 
     // Decrease client resource refcount after we exit
@@ -213,19 +216,19 @@ fn on_completion(
     const ref = ctx.request_ref;
     const caller_pid = ctx.caller_pid;
 
-    // Extract the packet details before freeing it.
-    const packet_operation = packet.operation;
-    const packet_status = packet.status;
-    beam.general_purpose_allocator.destroy(packet);
+    // Extract the batch details before freeing it.
+    const batch_operation = batch.operation;
+    const batch_status = batch.status;
+    beam.general_purpose_allocator.destroy(batch);
 
-    if (packet_status != .ok) {
+    if (batch_status != .ok) {
         assert(timestamp == 0);
         assert(result_ptr == null);
         assert(result_len == 0);
     }
 
-    const status = beam.make_u8(env, @intFromEnum(packet_status));
-    const operation = beam.make_u8(env, packet_operation);
+    const status = beam.make_u8(env, @intFromEnum(batch_status));
+    const operation = beam.make_u8(env, batch_operation);
     const result = if (result_ptr) |p|
         beam.make_slice(env, p[0..result_len])
     else
@@ -246,7 +249,7 @@ fn initialize_resources(env: *beam.Env) !void {
     try ClientResource.open_type(env);
 }
 
-fn client_resource_deinit_fn(env: ?*beam.Env, resource_pointer: ?*anyopaque) callconv(.C) void {
+fn client_resource_deinit_fn(env: ?*beam.Env, resource_pointer: ?*anyopaque) callconv(.c) void {
     _ = env;
     const client_resource = ClientResource.from_resource_pointer(resource_pointer.?);
     const client = client_resource.value();
@@ -261,7 +264,7 @@ const exported_nifs = [_]e.ErlNifFunc{
     .{ .name = "submit", .arity = 3, .fptr = submit_nif, .flags = 0 },
 };
 
-fn nif_load(env: ?*beam.Env, priv_data: [*c]?*anyopaque, load_info: beam.Term) callconv(.C) c_int {
+fn nif_load(env: ?*beam.Env, priv_data: [*c]?*anyopaque, load_info: beam.Term) callconv(.c) c_int {
     _ = priv_data;
     _ = load_info;
 

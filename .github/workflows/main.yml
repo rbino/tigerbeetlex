@@ -15,7 +15,7 @@ jobs:
       matrix:
         otp: ["29.2"]
         elixir: ["1.20.5-otp-29"]
-        zig: ["0.14.1"]
+        zig: ["0.16.0"]
     steps:
       - name: Clone the repository
         uses: actions/checkout@v6

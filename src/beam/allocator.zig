@@ -1,6 +1,7 @@
-// Taken from https://github.com/E-xyza/zigler/blob/master/priv/beam/allocator.zig
+// Taken from https://github.com/E-xyza/zigler/blob/main/priv/beam/allocator.zig
 
 const std = @import("std");
+const builtin = @import("builtin");
 const assert = std.debug.assert;
 const e = @import("erl_nif");
 
@@ -8,7 +9,7 @@ const Allocator = std.mem.Allocator;
 
 pub const MAX_ALIGN = @sizeOf(usize);
 
-pub const raw_allocator = Allocator{
+pub const raw_beam_allocator = Allocator{
     .ptr = undefined,
     .vtable = &raw_beam_allocator_vtable,
 };
@@ -18,9 +19,6 @@ const raw_beam_allocator_vtable = Allocator.VTable{
     .remap = raw_beam_remap,
     .free = raw_beam_free,
 };
-
-pub var general_purpose_allocator_instance = make_general_purpose_allocator_instance();
-pub const general_purpose_allocator = general_purpose_allocator_instance.allocator();
 
 fn raw_beam_alloc(
     ctx: *anyopaque,
@@ -76,18 +74,18 @@ fn raw_beam_free(
     e.enif_free(memory.ptr);
 }
 
-pub const large_allocator = Allocator{
+pub const beam_allocator = Allocator{
     .ptr = undefined,
-    .vtable = &large_beam_allocator_vtable,
+    .vtable = &beam_allocator_vtable,
 };
-const large_beam_allocator_vtable = Allocator.VTable{
-    .alloc = large_beam_alloc,
-    .resize = large_beam_resize,
-    .remap = large_beam_remap,
-    .free = large_beam_free,
+const beam_allocator_vtable = Allocator.VTable{
+    .alloc = beam_alloc,
+    .resize = beam_resize,
+    .remap = beam_remap,
+    .free = beam_free,
 };
 
-fn large_beam_alloc(
+fn beam_alloc(
     ctx: *anyopaque,
     len: usize,
     alignment: std.mem.Alignment,
@@ -99,7 +97,7 @@ fn large_beam_alloc(
     return aligned_alloc(len, alignment);
 }
 
-fn large_beam_resize(
+fn beam_resize(
     ctx: *anyopaque,
     buf: []u8,
     alignment: std.mem.Alignment,
@@ -113,7 +111,7 @@ fn large_beam_resize(
     return new_len < buf.len;
 }
 
-fn large_beam_remap(
+fn beam_remap(
     ctx: *anyopaque,
     memory: []u8,
     alignment: std.mem.Alignment,
@@ -121,10 +119,10 @@ fn large_beam_remap(
     ret_addr: usize,
 ) ?[*]u8 {
     // can't use realloc directly because it might not respect alignment.
-    return if (large_beam_resize(ctx, memory, alignment, new_len, ret_addr)) memory.ptr else null;
+    return if (beam_resize(ctx, memory, alignment, new_len, ret_addr)) memory.ptr else null;
 }
 
-fn large_beam_free(
+fn beam_free(
     ctx: *anyopaque,
     buf: []u8,
     alignment: std.mem.Alignment,
@@ -156,8 +154,19 @@ fn get_header(ptr: [*]u8) *[*]u8 {
     return @ptrCast(@alignCast(ptr - @sizeOf(usize)));
 }
 
-const BeamGpa = std.heap.DebugAllocator(.{ .thread_safe = true });
+// Stack trace frames are disabled on macOS and Windows due to crashes:
+// - macOS: MachO debug info panics with "cast causes pointer to be null"
+// - Windows: Memory corruption leading to massive allocation attempts
+const stack_trace_frames: u8 = if (builtin.os.tag == .macos or builtin.os.tag == .windows) 0 else 8;
 
-pub fn make_general_purpose_allocator_instance() BeamGpa {
-    return BeamGpa{ .backing_allocator = large_allocator };
+pub const BeamDebugAllocator = std.heap.DebugAllocator(.{
+    .thread_safe = true,
+    .stack_trace_frames = stack_trace_frames,
+});
+
+pub fn make_debug_allocator_instance() BeamDebugAllocator {
+    return BeamDebugAllocator{ .backing_allocator = beam_allocator };
 }
+
+pub var debug_allocator_instance = make_debug_allocator_instance();
+pub const debug_allocator = debug_allocator_instance.allocator();

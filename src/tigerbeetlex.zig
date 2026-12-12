@@ -54,11 +54,11 @@ fn init_client(env: *beam.Env, cluster_id_term: beam.Term, addresses_term: beam.
     const cluster_id = try beam.get_u128(env, cluster_id_term);
     const addresses = try beam.get_char_slice(env, addresses_term);
 
-    const client = try beam.general_purpose_allocator.create(ClientInterface);
-    errdefer beam.general_purpose_allocator.destroy(client);
+    const client = try beam.allocator.create(ClientInterface);
+    errdefer beam.allocator.destroy(client);
 
     try tb_client.Context.init(
-        beam.large_allocator,
+        beam.allocator,
         client,
         cluster_id,
         addresses,
@@ -141,11 +141,11 @@ fn submit(
     // Obtain back the ClientInterface from the resource
     const client = client_resource.value();
 
-    const ctx = try beam.general_purpose_allocator.create(RequestContext);
-    errdefer beam.general_purpose_allocator.destroy(ctx);
+    const ctx = try beam.allocator.create(RequestContext);
+    errdefer beam.allocator.destroy(ctx);
 
-    const batch = try beam.general_purpose_allocator.create(tb_client.Batch);
-    errdefer beam.general_purpose_allocator.destroy(batch);
+    const batch = try beam.allocator.create(tb_client.Batch);
+    errdefer beam.allocator.destroy(batch);
 
     // We're calling this from a process bound env so we expect not to fail
     const caller_pid = beam.self(env) catch unreachable;
@@ -204,7 +204,7 @@ fn on_completion(
     _ = context;
     assert(batch.user_data != null);
     const ctx: *const RequestContext = @ptrCast(@alignCast(batch.user_data));
-    defer beam.general_purpose_allocator.destroy(ctx);
+    defer beam.allocator.destroy(ctx);
 
     // Decrease client resource refcount after we exit
     defer ctx.client_resource.release();
@@ -219,7 +219,7 @@ fn on_completion(
     // Extract the batch details before freeing it.
     const batch_operation = batch.operation;
     const batch_status = batch.status;
-    beam.general_purpose_allocator.destroy(batch);
+    beam.allocator.destroy(batch);
 
     if (batch_status != .ok) {
         assert(timestamp == 0);

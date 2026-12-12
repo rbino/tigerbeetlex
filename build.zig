@@ -83,9 +83,18 @@ pub fn build(b: *std.Build) !void {
     // configuring unrelated release/test steps, which fails when TigerBeetlex is built from a
     // non-git directory such as a Hex dependency checkout.
     const tigerbeetle_root = dependency_root_path(b, "tigerbeetle");
+    // Since we construct `stdx_mod` manually instead of invoking TigerBeetle's build.zig, we need
+    // to provide the `stdx_options` it expects (selecting the `.epoll` Linux IO backend that
+    // TigerBeetle uses for clients).
+    const LinuxIOBackend = @import("tigerbeetle").LinuxIOBackend;
+    const stdx_options = b.addOptions();
+    stdx_options.addOption(LinuxIOBackend, "linux_io_backend", .epoll);
+    stdx_options.addOption(bool, "benchmark", false);
+
     const stdx_mod = b.createModule(.{
         .root_source_file = tigerbeetle_root.path(b, "src/stdx/stdx.zig"),
     });
+    stdx_mod.addOptions("stdx_options", stdx_options);
     const abi_mod = b.createModule(.{
         .root_source_file = tigerbeetle_root.path(b, "src/abi.zig"),
     });

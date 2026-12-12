@@ -1,7 +1,7 @@
 defmodule TigerBeetlex.MixProject do
   use Mix.Project
 
-  @version "0.18.0"
+  @version "0.18.1"
 
   @repo_url "https://github.com/rbino/tigerbeetlex"
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.18.1] - 2026-12-12
+
+### Changed
+
+- Update TigerBeetle client to 0.18.1
+
 ## [0.18.0] - 2026-12-12
 
 ### Changed
